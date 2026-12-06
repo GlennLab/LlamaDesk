@@ -35,7 +35,7 @@ SUDO=""
 NEED_SUDO=0
 
 # resolve_paths <user|system> <prefix-explicit 0|1> <prefix>
-# Populates: PREFIX APP_DIR BIN_DIR DESKTOP_DIR ICON_ROOT REAL_BIN LAUNCHER NEED_SUDO
+# Populates: PREFIX APP_DIR BIN_DIR DESKTOP_DIR ICON_ROOT REAL_BIN LAUNCHER AUTOSTART_DIR NEED_SUDO
 resolve_paths() {
   local mode="$1" explicit="$2" prefix="$3"
   if [ "$mode" = user ]; then
@@ -65,6 +65,13 @@ resolve_paths() {
     REAL_BIN="$APP_DIR/llamadesk"
     LAUNCHER="$BIN_DIR/llamadesk"
     NEED_SUDO=1
+  fi
+  # XDG autostart is always per-user and never installed with sudo; under an
+  # explicit prefix the whole layout is redirected, so the entry follows it.
+  if [ "$explicit" -eq 1 ]; then
+    AUTOSTART_DIR="$PREFIX/.config/autostart"
+  else
+    AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
   fi
 }
 

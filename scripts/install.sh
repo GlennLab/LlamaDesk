@@ -12,6 +12,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 MODE=user
 PREFIX=""
 PREFIX_EXPLICIT=0
+AUTOSTART=0
 
 usage() {
   cat <<'EOF'
@@ -30,6 +31,11 @@ Options:
   --prefix DIR     Install under DIR instead of the mode default. This is the
                    supported way to test an install without touching the real
                    system.
+  --autostart      Also install an XDG autostart entry (off by default), e.g.
+                   ~/.config/autostart/LlamaDesk.desktop. The entry targets the
+                   invoking user's $HOME: running
+                   `sudo scripts/install.sh --system --autostart` would enable
+                   autostart for root, not for you.
   --dry-run        Print the actions that would be taken, changing nothing.
   -h, --help       Show this help.
 
@@ -59,6 +65,7 @@ while [ "$#" -gt 0 ]; do
       PREFIX="${1#*=}"
       PREFIX_EXPLICIT=1
       ;;
+    --autostart) AUTOSTART=1 ;;
     --dry-run) DRY_RUN=1 ;;
     -*) die "unknown option: $1 (try --help)" ;;
     *) die "unexpected argument: $1 (try --help)" ;;
@@ -111,6 +118,8 @@ if [ "$PAYLOAD" = dpkg ]; then
   LAUNCHER=""
   APP_DIR=""
   NEED_SUDO=1
+  # This branch bypasses resolve_paths; the autostart entry is per-user anyway.
+  AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
 else
   resolve_paths "$MODE" "$PREFIX_EXPLICIT" "$PREFIX"
   assert_safe_prefix "$PREFIX"
@@ -119,6 +128,7 @@ fi
 resolve_sudo
 
 DESKTOP_FILE="$DESKTOP_DIR/LlamaDesk.desktop"
+AUTOSTART_FILE="$AUTOSTART_DIR/LlamaDesk.desktop"
 
 WORK=""
 cleanup() { [ -n "$WORK" ] && rm -rf -- "$WORK"; }
@@ -154,6 +164,27 @@ StartupWMClass=llamadesk
 EOF
   mkdirs "$(dirname -- "$dest")"
   run $SUDO install -m 0644 -- "$tmp" "$dest"
+  rm -f -- "$tmp"
+}
+
+# The autostart entry lives in the invoking user's home and is installed
+# WITHOUT sudo: mkdirs/$SUDO would make it root-owned, which some desktop
+# environments ignore. Hence the plain `run` commands below.
+write_autostart_entry() { # <exec> <icon>
+  local exec_path="$1" icon_path="$2" tmp
+  tmp="$(mktemp)"
+  cat >"$tmp" <<EOF
+[Desktop Entry]
+Type=Application
+Name=LlamaDesk
+Comment=A desktop monitor for local LLM inference servers
+Exec=$exec_path
+Icon=$icon_path
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+  run mkdir -p -- "$AUTOSTART_DIR"
+  run install -m 0644 -- "$tmp" "$AUTOSTART_FILE"
   rm -f -- "$tmp"
 }
 
@@ -223,6 +254,12 @@ else
 fi
 refresh_desktop_database "$DESKTOP_DIR"
 
+# --- XDG autostart (opt-in) -----------------------------------------------------
+if [ "$AUTOSTART" -eq 1 ]; then
+  log "Enabling XDG autostart"
+  write_autostart_entry "$DESKTOP_EXEC" "$DESKTOP_ICON"
+fi
+
 # --- runtime dependencies (warn only) ----------------------------------------
 check_runtime_dependencies
 
@@ -238,6 +275,11 @@ info "binary:   $REAL_BIN"
 [ -n "$LAUNCHER" ] && info "launcher: $LAUNCHER"
 info "desktop:  $DESKTOP_FILE"
 info "icon:     $DESKTOP_ICON"
+if [ "$AUTOSTART" -eq 1 ]; then
+  info "autostart: $AUTOSTART_FILE"
+else
+  info "autostart: off"
+fi
 if [ "$MODE" = user ]; then
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;

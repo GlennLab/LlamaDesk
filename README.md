@@ -175,6 +175,7 @@ Installs from a built artifact and writes an XDG `.desktop` entry plus icon.
 scripts/install.sh --user                            # ~/.local (default), no sudo
 scripts/install.sh --system                          # /opt/llamadesk + /usr/local/bin launcher (sudo)
 scripts/install.sh --user --prefix /opt/llamadesk    # custom prefix
+scripts/install.sh --user --autostart                # also enable XDG autostart (~/.config/autostart/LlamaDesk.desktop)
 scripts/install.sh --dry-run                         # show what would happen, change nothing
 ```
 
@@ -194,7 +195,7 @@ scripts/uninstall.sh --system          # remove a system install
 scripts/uninstall.sh --user --purge    # also delete settings + history
 ```
 
-Uninstall removes exactly what the installer created (binary/launcher, `.desktop`, icon) and refreshes the desktop database. Your settings (`~/.config/com.llamadesk.app/`) and history (`~/.local/share/com.llamadesk.app/`) are kept unless you pass `--purge`. It is safe to run when nothing is installed.
+Uninstall removes exactly what the installer created (binary/launcher, `.desktop`, icon, and the opt-in XDG autostart entry) and refreshes the desktop database. Your settings (`~/.config/com.llamadesk.app/`) and history (`~/.local/share/com.llamadesk.app/`) are kept unless you pass `--purge`. It is safe to run when nothing is installed.
 
 ## Usage
 

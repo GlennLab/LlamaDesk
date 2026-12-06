@@ -72,12 +72,26 @@ REMOVED=0
 CONFIG_DIR="$HOME/.config/com.llamadesk.app"
 DATA_DIR="$HOME/.local/share/com.llamadesk.app"
 
+# The XDG autostart entry lives in the invoking user's home and was installed
+# without sudo, so it is removed without sudo too (remove_path's $SUDO is not
+# appropriate here). It is an install artifact, so it goes even without --purge.
+remove_autostart_entry() {
+  local f="$AUTOSTART_DIR/LlamaDesk.desktop"
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    run rm -f -- "$f"
+    REMOVED=1
+  fi
+}
+
 if [ "$DPKG_MODE" -eq 1 ]; then
   NEED_SUDO=1
   resolve_sudo
   log "Removing packaged install (llama-desk)"
   run $SUDO dpkg -r llama-desk
   DESKTOP_DIR="/usr/share/applications"
+  # This branch bypasses resolve_paths; the autostart entry is per-user anyway.
+  AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+  remove_autostart_entry
   refresh_desktop_database "$DESKTOP_DIR"
   REMOVED=1
 else
@@ -98,6 +112,13 @@ else
   remove_path "$REAL_BIN"
   [ -n "$LAUNCHER" ] && remove_path "$LAUNCHER"
   remove_path "$DESKTOP_FILE"
+  remove_autostart_entry
+  # Prune the autostart directories if they are now empty; rmdir refuses to
+  # touch anything shared with other applications.
+  run rmdir --ignore-fail-on-non-empty -- "$AUTOSTART_DIR" 2>/dev/null || true
+  if [ "$PREFIX_EXPLICIT" -eq 1 ]; then
+    run rmdir --ignore-fail-on-non-empty -- "$PREFIX/.config" 2>/dev/null || true
+  fi
 
   for icon in "$ICON_ROOT"/*/apps/llamadesk.png; do
     [ -e "$icon" ] || continue
