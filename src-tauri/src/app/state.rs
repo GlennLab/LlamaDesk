@@ -18,6 +18,7 @@ use tokio::sync::watch;
 use crate::domain::error::MonitorError;
 use crate::domain::snapshot::MonitorSnapshot;
 use crate::infra::config::AppConfig;
+use crate::infra::process_manager::ProcessManager;
 use crate::ports::provider::InferenceProvider;
 use crate::ports::storage::HistoryStore;
 
@@ -45,6 +46,9 @@ pub struct AppState {
     /// Snapshot last pushed to the frontend, used to suppress unchanged emits.
     /// `None` means nothing has been emitted yet, so the first emit always fires.
     last_emitted: Arc<Mutex<Option<MonitorSnapshot>>>,
+    /// Supervises the managed llama.cpp server script's process group.
+    /// Cheap to clone (an `Arc`), like [`MonitorSnapshot`].
+    process_manager: Arc<ProcessManager>,
 }
 
 impl AppState {
@@ -99,6 +103,7 @@ impl AppState {
             provider_factory,
             app_handle,
             last_emitted: Arc::new(Mutex::new(None)),
+            process_manager: Arc::new(ProcessManager::new()),
         }
     }
 
@@ -144,6 +149,11 @@ impl AppState {
     /// Returns the factory used to build providers, for injection into loops.
     pub fn provider_factory(&self) -> ProviderFactory {
         self.provider_factory
+    }
+
+    /// Returns the server-script process manager.
+    pub fn process_manager(&self) -> Arc<ProcessManager> {
+        Arc::clone(&self.process_manager)
     }
 
     /// Builds an [`InferenceProvider`] for `url` using the configured factory.

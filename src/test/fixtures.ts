@@ -8,6 +8,8 @@ import type {
   MonitorSnapshot,
   NextToken,
   ServerMetrics,
+  ServerOutput,
+  ServerProcessStatus,
   ServerSample,
   Slot,
 } from '../types'
@@ -135,6 +137,23 @@ export function makeSnapshot(overrides: Partial<MonitorSnapshot> = {}): MonitorS
     errors: [],
     ...overrides,
   }
+}
+
+/** Builds a stopped `ServerProcessStatus` unless overridden. */
+export function makeServerStatus(
+  overrides: Partial<ServerProcessStatus> = {},
+): ServerProcessStatus {
+  return {
+    state: 'stopped',
+    pid: null,
+    scriptPath: '~/llama.cpp/run-llama-models.sh',
+    ...overrides,
+  }
+}
+
+/** Builds a `ServerOutput` from the given lines (oldest-first). */
+export function makeServerOutput(lines: string[] = []): ServerOutput {
+  return { lines }
 }
 
 /** A disconnected, empty snapshot — the graceful-degradation case. */

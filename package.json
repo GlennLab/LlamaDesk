@@ -2,7 +2,7 @@
   "name": "llamadesk",
   "private": true,
   "version": "0.1.0",
-  "description": "A read-only desktop monitor for local llama.cpp inference servers and NVIDIA GPUs",
+  "description": "A desktop monitor for local llama.cpp inference servers and NVIDIA GPUs, with built-in server start/stop/restart control",
   "license": "MIT-0",
   "author": "LlamaDesk contributors",
   "homepage": "https://github.com/GlennLab/LlamaDesk#readme",

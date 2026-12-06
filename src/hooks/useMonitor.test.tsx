@@ -44,6 +44,7 @@ const CONFIG: AppConfig = {
   hardwareIntervalMs: 2000,
   storageIntervalMs: 5000,
   retentionHours: 24,
+  scriptPath: '~/llama.cpp/run-llama-models.sh',
 }
 
 function snapshot(overrides: Partial<MonitorSnapshot> = {}): MonitorSnapshot {

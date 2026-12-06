@@ -16,8 +16,9 @@ use tauri::State;
 use crate::app::monitor::{probe_once, retention_cutoff_ms};
 use crate::app::state::AppState;
 use crate::domain::history::{GpuSample, ServerSample};
+use crate::domain::server_control::{ServerOutput, ServerProcessState, ServerProcessStatus};
 use crate::domain::snapshot::{ConnectionState, MonitorSnapshot};
-use crate::infra::config::{AppConfig, validate_server_url};
+use crate::infra::config::{AppConfig, expand_script_path, validate_server_url};
 use crate::ports::storage::HistoryStore;
 
 /// Upper bound for a single `test_connection` probe.
@@ -295,6 +296,78 @@ fn store_of(state: &AppState) -> Result<Arc<dyn HistoryStore>, String> {
     state
         .store()
         .ok_or_else(|| "history store is unavailable".to_string())
+}
+
+/// Builds the display script path for status payloads (R4: tilde-expanded,
+/// resolved). Falls back to the raw stored value when expansion fails, so a
+/// status report never errors over a cosmetic path problem.
+fn display_script_path(raw: &str) -> String {
+    expand_script_path(raw)
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|_| raw.to_string())
+}
+
+/// Returns the current status of the managed server script.
+///
+/// Takes only the manager's short state lock, so it never blocks behind a
+/// running stop (R5).
+#[tauri::command]
+pub fn server_status(state: State<'_, AppState>) -> Result<ServerProcessStatus, String> {
+    let (managed_state, pid) = state.process_manager().probe_status();
+    Ok(ServerProcessStatus {
+        state: managed_state,
+        pid,
+        script_path: display_script_path(&state.current_config().script_path),
+    })
+}
+
+/// Starts the configured server script in its own process group.
+///
+/// The script path comes ONLY from the app config (S5: never env, never a
+/// command argument) and is re-validated — expand, exists, is-file — on every
+/// start (S4).
+#[tauri::command]
+pub async fn server_start(state: State<'_, AppState>) -> Result<ServerProcessStatus, String> {
+    let manager = state.process_manager();
+    let script_path = state.current_config().script_path;
+    tauri::async_runtime::spawn_blocking(move || manager.start(&script_path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Stops the managed server script: SIGTERM to the whole process group,
+/// escalating to SIGKILL after the bounded grace period (D3).
+#[tauri::command]
+pub async fn server_stop(state: State<'_, AppState>) -> Result<ServerProcessStatus, String> {
+    let manager = state.process_manager();
+    let script_path = state.current_config().script_path;
+    tauri::async_runtime::spawn_blocking(move || {
+        manager.stop()?;
+        Ok(ServerProcessStatus {
+            state: ServerProcessState::Stopped,
+            pid: None,
+            script_path: display_script_path(&script_path),
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Restarts the managed server script: stop (when managed) + start, with the
+/// output buffer reset by the start.
+#[tauri::command]
+pub async fn server_restart(state: State<'_, AppState>) -> Result<ServerProcessStatus, String> {
+    let manager = state.process_manager();
+    let script_path = state.current_config().script_path;
+    tauri::async_runtime::spawn_blocking(move || manager.restart(&script_path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Returns the recent output of the managed server script, oldest first.
+#[tauri::command]
+pub fn server_output(state: State<'_, AppState>) -> Result<ServerOutput, String> {
+    Ok(state.process_manager().output())
 }
 
 #[cfg(test)]

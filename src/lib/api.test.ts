@@ -14,9 +14,14 @@ import {
   describeError,
   getGpuHistory,
   getServerHistory,
+  getServerOutput,
+  getServerStatus,
   getSettings,
   getSnapshot,
   pruneHistory,
+  restartServer,
+  startServer,
+  stopServer,
   subscribeSnapshot,
   testConnection,
   updateSettings,
@@ -31,6 +36,7 @@ const CONFIG: AppConfig = {
   hardwareIntervalMs: 2000,
   storageIntervalMs: 5000,
   retentionHours: 24,
+  scriptPath: '~/llama.cpp/run-llama-models.sh',
 }
 
 function snapshot(): MonitorSnapshot {
@@ -157,6 +163,65 @@ describe('command wrappers', () => {
     // Assert
     expect(invokeMock).toHaveBeenCalledWith('prune_history')
     expect(removed).toBe(42)
+  })
+
+  it('should invoke server_status with no arguments', async () => {
+    // Arrange
+    const status = { state: 'stopped', pid: null, scriptPath: '~/run.sh' }
+    invokeMock.mockResolvedValue(status)
+
+    // Act
+    const result = await getServerStatus()
+
+    // Assert
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+    expect(invokeMock).toHaveBeenCalledWith('server_status')
+    expect(result).toBe(status)
+  })
+
+  it('should invoke server_start with no arguments', async () => {
+    // Arrange
+    invokeMock.mockResolvedValue(undefined)
+
+    // Act
+    await startServer()
+
+    // Assert
+    expect(invokeMock).toHaveBeenCalledWith('server_start')
+  })
+
+  it('should invoke server_stop with no arguments', async () => {
+    // Arrange
+    invokeMock.mockResolvedValue(undefined)
+
+    // Act
+    await stopServer()
+
+    // Assert
+    expect(invokeMock).toHaveBeenCalledWith('server_stop')
+  })
+
+  it('should invoke server_restart with no arguments', async () => {
+    // Arrange
+    invokeMock.mockResolvedValue(undefined)
+
+    // Act
+    await restartServer()
+
+    // Assert
+    expect(invokeMock).toHaveBeenCalledWith('server_restart')
+  })
+
+  it('should invoke server_output with no arguments', async () => {
+    // Arrange
+    invokeMock.mockResolvedValue({ lines: ['hello'] })
+
+    // Act
+    const result = await getServerOutput()
+
+    // Assert
+    expect(invokeMock).toHaveBeenCalledWith('server_output')
+    expect(result).toEqual({ lines: ['hello'] })
   })
 
   it('should propagate a rejected command error unchanged', async () => {

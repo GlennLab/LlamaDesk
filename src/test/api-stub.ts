@@ -11,10 +11,12 @@ import type {
   ConnectionTest,
   GpuSample,
   MonitorSnapshot,
+  ServerOutput,
+  ServerProcessStatus,
   ServerSample,
   UpdateResult,
 } from '../types'
-import { makeSnapshot } from './fixtures'
+import { makeServerOutput, makeServerStatus, makeSnapshot } from './fixtures'
 
 /** The bridge spies. Referenced by `apiMock` and reset between tests. */
 export const api = {
@@ -27,6 +29,11 @@ export const api = {
   getGpuHistory: vi.fn<(fromMs: number, toMs: number) => Promise<GpuSample[]>>(),
   pruneHistory: vi.fn<() => Promise<number>>(),
   updateLlama: vi.fn<() => Promise<UpdateResult>>(),
+  getServerStatus: vi.fn<() => Promise<ServerProcessStatus>>(),
+  startServer: vi.fn<() => Promise<void>>(),
+  stopServer: vi.fn<() => Promise<void>>(),
+  restartServer: vi.fn<() => Promise<void>>(),
+  getServerOutput: vi.fn<() => Promise<ServerOutput>>(),
 }
 
 /** Restores every spy and installs inert defaults. Call in `beforeEach`. */
@@ -45,6 +52,11 @@ export function resetApi(): void {
     newVersion: null,
     output: '',
   })
+  api.getServerStatus.mockReset().mockResolvedValue(makeServerStatus())
+  api.startServer.mockReset().mockResolvedValue(undefined)
+  api.stopServer.mockReset().mockResolvedValue(undefined)
+  api.restartServer.mockReset().mockResolvedValue(undefined)
+  api.getServerOutput.mockReset().mockResolvedValue(makeServerOutput())
 }
 
 /**

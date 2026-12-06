@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard'
 import Slots from './pages/Slots'
 import Performance from './pages/Performance'
 import Hardware from './pages/Hardware'
+import Servers from './pages/Servers'
 import Settings from './pages/Settings'
 
 function App() {
@@ -17,6 +18,7 @@ function App() {
             <Route path="/slots" element={<Slots />} />
             <Route path="/performance" element={<Performance />} />
             <Route path="/hardware" element={<Hardware />} />
+            <Route path="/servers" element={<Servers />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </AppShell>

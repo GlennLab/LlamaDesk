@@ -182,6 +182,27 @@ export interface MonitorSnapshot {
 }
 
 // ---------------------------------------------------------------------------
+// Server control
+// ---------------------------------------------------------------------------
+
+/** Lifecycle state of the script managed by LlamaDesk. */
+export type ServerProcessState = 'stopped' | 'starting' | 'running' | 'stopping'
+
+/** Result of the `server_status` command. */
+export interface ServerProcessStatus {
+  state: ServerProcessState
+  /** Group-leader pid; `null` when stopped. */
+  pid: number | null
+  /** Tilde-expanded, resolved script path. */
+  scriptPath: string
+}
+
+/** Result of the `server_output` command: recent lines, oldest-first, ≤500. */
+export interface ServerOutput {
+  lines: string[]
+}
+
+// ---------------------------------------------------------------------------
 // Settings & diagnostics
 // ---------------------------------------------------------------------------
 
@@ -201,6 +222,8 @@ export interface AppConfig {
   hardwareIntervalMs: number
   storageIntervalMs: number
   retentionHours: number
+  /** Script the Servers page starts/stops; may contain a leading `~`. */
+  scriptPath: string
 }
 
 /** Result of the `test_connection` command. */
@@ -220,6 +243,9 @@ export interface UpdateResult {
   output: string
 }
 
+/** Default script started by the Servers page (backend contract default). */
+export const DEFAULT_SCRIPT_PATH = '~/llama.cpp/run-llama-models.sh'
+
 /** Configuration used until settings have loaded from the backend. */
 export const DEFAULT_CONFIG: AppConfig = {
   serverUrl: 'http://localhost:8080',
@@ -230,6 +256,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   hardwareIntervalMs: 2000,
   storageIntervalMs: 5000,
   retentionHours: 24,
+  scriptPath: DEFAULT_SCRIPT_PATH,
 }
 
 // ---------------------------------------------------------------------------

@@ -13,7 +13,7 @@ use crate::app::monitor::MonitorService;
 use crate::app::state::{AppState, ProviderFactory};
 use crate::domain::error::MonitorError;
 use crate::domain::snapshot::DEFAULT_SERVER_URL;
-use crate::infra::config::AppConfig;
+use crate::infra::config::{AppConfig, DEFAULT_SCRIPT_PATH};
 use crate::infra::db::SqliteStore;
 use crate::infra::gpu::NvidiaSmiMonitor;
 use crate::infra::llama::LlamaRouterClient;
@@ -74,6 +74,11 @@ pub fn run() {
             app::commands::get_gpu_history,
             app::commands::prune_history,
             app::commands::update_llama,
+            app::commands::server_status,
+            app::commands::server_start,
+            app::commands::server_stop,
+            app::commands::server_restart,
+            app::commands::server_output,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -92,14 +97,7 @@ fn init_state(handle: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error:
     let db_path = data_dir.join("llamadesk.db");
 
     let mut config = AppConfig::load(&config_path);
-    if config.validate().is_err() {
-        log::warn!(
-            "config: invalid serverUrl {:?}; falling back to {DEFAULT_SERVER_URL}",
-            config.server_url
-        );
-        config.server_url = DEFAULT_SERVER_URL.to_string();
-        config.validate()?;
-    }
+    sanitize_config(&mut config)?;
 
     let factory: ProviderFactory = build_provider;
     let provider = build_provider_with_fallback(factory, &config.server_url)?;
@@ -120,6 +118,30 @@ fn init_state(handle: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error:
     });
 
     Ok(state)
+}
+
+/// Repairs invalid config values in place so a corrupt file can never stop
+/// the app from starting (R3), mirroring the `serverUrl` fallback: on a
+/// validation error the offending field resets to its default and a warning
+/// is logged. An invalid `scriptPath` that survives the `serverUrl` reset is
+/// reset to [`DEFAULT_SCRIPT_PATH`] the same way.
+fn sanitize_config(config: &mut AppConfig) -> Result<(), Box<dyn std::error::Error>> {
+    if config.validate().is_err() {
+        log::warn!(
+            "config: invalid serverUrl {:?}; falling back to {DEFAULT_SERVER_URL}",
+            config.server_url
+        );
+        config.server_url = DEFAULT_SERVER_URL.to_string();
+    }
+    if config.validate().is_err() {
+        log::warn!(
+            "config: invalid scriptPath {:?}; falling back to {DEFAULT_SCRIPT_PATH}",
+            config.script_path
+        );
+        config.script_path = DEFAULT_SCRIPT_PATH.to_string();
+    }
+    config.validate()?;
+    Ok(())
 }
 
 /// Ensures `dir` exists and returns it, surfacing resolution or creation errors
@@ -157,5 +179,60 @@ fn build_provider_with_fallback(
             );
             Ok(factory(DEFAULT_SERVER_URL)?)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_config_resets_invalid_script_path_to_default() {
+        // R3: a corrupt scriptPath must NEVER stop app startup.
+        let mut config = AppConfig {
+            script_path: "relative/nope.sh".to_string(),
+            ..AppConfig::default()
+        };
+
+        sanitize_config(&mut config).expect("invalid scriptPath must not brick startup");
+
+        assert_eq!(config.script_path, DEFAULT_SCRIPT_PATH);
+    }
+
+    #[test]
+    fn sanitize_config_resets_empty_script_path_to_default() {
+        let mut config = AppConfig {
+            script_path: String::new(),
+            ..AppConfig::default()
+        };
+
+        sanitize_config(&mut config).expect("empty scriptPath must not brick startup");
+
+        assert_eq!(config.script_path, DEFAULT_SCRIPT_PATH);
+    }
+
+    #[test]
+    fn sanitize_config_keeps_valid_config_untouched() {
+        let mut config = AppConfig::default();
+        let before = config.clone();
+
+        sanitize_config(&mut config).expect("valid config");
+
+        assert_eq!(config, before);
+    }
+
+    #[test]
+    fn sanitize_config_normalizes_below_floor_intervals() {
+        let mut config = AppConfig {
+            server_interval_ms: 1,
+            ..AppConfig::default()
+        };
+
+        sanitize_config(&mut config).expect("clamped config");
+
+        assert_eq!(
+            config.server_interval_ms,
+            crate::infra::config::MIN_SERVER_INTERVAL_MS
+        );
     }
 }

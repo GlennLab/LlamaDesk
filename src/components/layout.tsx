@@ -11,6 +11,7 @@ const NAV_ITEMS: ReadonlyArray<{ to: string; label: string; end?: boolean }> = [
   { to: '/slots', label: 'Slots' },
   { to: '/performance', label: 'Performance' },
   { to: '/hardware', label: 'Hardware' },
+  { to: '/servers', label: 'Servers' },
   { to: '/settings', label: 'Settings' },
 ]
 

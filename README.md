@@ -8,7 +8,7 @@
 
 LlamaDesk is a desktop application that **monitors** a local [llama.cpp](https://github.com/ggml-org/llama.cpp) inference server and, optionally, the NVIDIA GPUs on the same machine. It presents live server status, the dynamic list of models and their slots, per-model performance metrics, GPU telemetry, and locally stored history in a single window.
 
-LlamaDesk is a **read-only observer**. It never starts, stops, or reconfigures an inference server, and it never binds a network interface. All HTTP requests to the server are made by the Rust backend; the webview never talks to the server directly. If the server is not running, LlamaDesk simply reports that it is unreachable and keeps the last data it has.
+LlamaDesk never patches or reconfigures a running inference server itself, and it never binds a network interface. Optionally, it can start, stop, and restart a local llama.cpp launch script for you from the [Servers](#servers) tab — see [Server control](#server-control). All HTTP requests to the server are made by the Rust backend; the webview never talks to the server directly. If the server is not running, LlamaDesk simply reports that it is unreachable and keeps the last data it has.
 
 Built with [Tauri 2](https://v2.tauri.app/) (Rust backend + React/TypeScript frontend) and SQLite for history.
 
@@ -27,8 +27,10 @@ Built with [Tauri 2](https://v2.tauri.app/) (Rust backend + React/TypeScript fro
   - [Slots](#slots)
   - [Performance](#performance)
   - [Hardware](#hardware)
+  - [Servers](#servers)
   - [Settings](#settings)
   - [Where history is stored](#where-history-is-stored)
+- [Server control](#server-control)
 - [Architecture](#architecture)
 - [Compatibility / behaviour notes](#compatibility--behaviour-notes)
 - [Troubleshooting](#troubleshooting)
@@ -42,6 +44,7 @@ Built with [Tauri 2](https://v2.tauri.app/) (Rust backend + React/TypeScript fro
 - **Dynamic model and slot list** — all models reported by the server, with their load status; slots are shown per loaded model.
 - **Per-model performance metrics** — prompt and generation throughput, active and deferred requests, decoded-token counters, and KV-cache usage, parsed from the server's Prometheus endpoint.
 - **GPU statistics** — utilization, VRAM used/total, temperature, and power draw/limit per NVIDIA GPU, queried through `nvidia-smi`.
+- **Server control** — optionally start, stop, and restart a local llama.cpp launch script from the Servers tab, with live process status, a server health badge, and the recent script output. See [Server control](#server-control).
 - **Historical charts** — server and GPU samples persisted every few seconds and rendered as time-series charts over selectable windows (15 minutes to 24 hours).
 - **Settings** — server URL, polling intervals, and history retention, validated and persisted, applied live without restarting.
 - **Graceful degradation** — a failure in any one polling slice is recorded as a non-fatal error and never clears the data from the other slices or the last good value of the failed one.
@@ -93,7 +96,7 @@ sudo apt install -y \
 
 ### The inference server
 
-A **running llama.cpp server or router is required for any live data**. LlamaDesk does not install, launch, or manage it — start llama.cpp yourself (for example, a router listening on `http://localhost:8080`) before or after opening the app. Without it, the dashboard reports `Disconnected` and only persisted history is available.
+A **running llama.cpp server or router is required for any live data**. LlamaDesk does not install llama.cpp itself — start it yourself (for example, a router listening on `http://localhost:8080`) before or after opening the app, or use the [Servers](#servers) tab to start a preconfigured launch script (see [Server control](#server-control)). Without it, the dashboard reports `Disconnected` and only persisted history is available.
 
 `nvidia-smi` is optional. When the binary is absent, or when a GPU reports `[N/A]` for a field, that value is shown as `—` and the rest of the application continues to work.
 
@@ -199,7 +202,7 @@ Uninstall removes exactly what the installer created (binary/launcher, `.desktop
 
 ## Usage
 
-LlamaDesk has five pages, reachable from the sidebar.
+LlamaDesk has six pages, reachable from the sidebar.
 
 ### Dashboard
 
@@ -216,6 +219,10 @@ Time-series charts of persisted history: prompt throughput, generation throughpu
 ### Hardware
 
 Per-GPU detail cards plus totals (GPU count, total VRAM, VRAM used, average utilization) computed only from values the driver actually reported.
+
+### Servers
+
+Start, stop, and restart your llama.cpp launch script from the app, with live process status, a server health badge, and the recent script output. The script path is configured on this tab. Full behavior, lifecycle, and security notes: [Server control](#server-control).
 
 ### Settings
 
@@ -247,6 +254,21 @@ The database runs in WAL mode, so sibling `-wal` and `-shm` files may also appea
 - `gpu_samples` — one row per GPU per storage tick (utilization, VRAM used/total, temperature, power draw).
 
 A sample is persisted on the **storage interval** (default 5 s). Retention is enforced by a **prune pass run once per hour**, and can also be triggered manually from Settings. Deleting the database file is safe: storage is best-effort and history simply restarts empty.
+
+## Server control
+
+The **Servers** tab can run a llama.cpp launch script for you: **Start**, **Stop**, and **Restart** control the script as a managed child process, and the tab shows live process status, a server health badge, and the recent script output.
+
+- **Configurable script path** — the script to run is set on the Servers tab and persisted in the app settings (the same `~/.config/com.llamadesk.app/` config file as everything else). The default is `~/llama.cpp/run-llama-models.sh`. The script is started from its own directory, in its own process group, so it behaves as if you ran it from a terminal.
+- **Restart is manual by design** — LlamaDesk does not watch any files. After editing the model `.ini` files or updating llama.cpp, press **Restart** on the Servers tab to pick up the changes.
+- **Servers outlive the app** — managed servers keep running when LlamaDesk quits. After restarting the app, the Servers tab shows the server as *stopped/unmanaged* until you act on it.
+
+### Security notes
+
+- **Only the configured script runs.** The app executes only the script path you configure — no arbitrary commands or arguments can be passed from the UI. The configuration file lives in `~/.config/com.llamadesk.app/` and is user-writable: a malicious `scriptPath` placed there would execute as your user. This is a same-user threat model — anyone who can write your config can already run code as you.
+- **Review the bundled default script.** The default script binds `0.0.0.0:8080` (all interfaces) and writes its logs to `~/llama_logs`. Review `~/llama.cpp/run-llama-models.sh` if that is not what you intend, or point the app at your own script.
+- **Process tracking is process-group based.** LlamaDesk tracks the script and everything it spawns in its process group. Processes that daemonize themselves (for example by calling `setsid`) leave the group and are not managed.
+- **Quitting may terminate managed servers.** Quitting LlamaDesk may terminate managed servers through the output pipe (SIGPIPE). This is unverified on real GUI sessions; if it bites you, run the script from a terminal instead and use the Servers tab as a monitor.
 
 ## Architecture
 

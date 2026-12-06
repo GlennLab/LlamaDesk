@@ -30,6 +30,8 @@ interface FormValues {
   hardwareIntervalMs: string
   storageIntervalMs: string
   retentionHours: string
+  /** Carried through unchanged; edited on the Servers page only (R10). */
+  scriptPath: string
 }
 
 type FieldErrors = Partial<Record<keyof FormValues, string>>
@@ -45,6 +47,7 @@ function toForm(c: AppConfig): FormValues {
     hardwareIntervalMs: String(c.hardwareIntervalMs),
     storageIntervalMs: String(c.storageIntervalMs),
     retentionHours: String(c.retentionHours),
+    scriptPath: c.scriptPath,
   }
 }
 
@@ -136,6 +139,8 @@ function validate(v: FormValues): { errors: FieldErrors; config: AppConfig | nul
       hardwareIntervalMs: hardware.value ?? DEFAULT_CONFIG.hardwareIntervalMs,
       storageIntervalMs: storage.value ?? DEFAULT_CONFIG.storageIntervalMs,
       retentionHours: retention.value ?? DEFAULT_CONFIG.retentionHours,
+      // Pass through unchanged: the Servers page owns this field (R10).
+      scriptPath: v.scriptPath,
     },
   }
 }

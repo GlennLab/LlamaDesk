@@ -57,7 +57,7 @@ describe('AppShell', () => {
 
     // Assert
     expect(await screen.findByText('Connected')).toBeTruthy()
-    for (const label of ['Dashboard', 'Slots', 'Performance', 'Hardware', 'Settings']) {
+    for (const label of ['Dashboard', 'Slots', 'Performance', 'Hardware', 'Servers', 'Settings']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy()
     }
     expect(screen.getByText('page body')).toBeTruthy()

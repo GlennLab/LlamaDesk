@@ -11,6 +11,7 @@ pub mod history;
 pub mod metrics;
 pub mod model;
 pub mod server;
+pub mod server_control;
 pub mod slot;
 pub mod snapshot;
 
@@ -20,5 +21,6 @@ pub use history::{GpuSample, ServerSample};
 pub use metrics::{LabelSet, PrometheusMetrics, ServerMetrics};
 pub use model::{ModelArchitecture, ModelInfo, ModelStatus};
 pub use server::{ServerHealth, ServerProps};
+pub use server_control::{ServerOutput, ServerProcessState, ServerProcessStatus};
 pub use slot::{NextToken, Slot};
 pub use snapshot::{ConnectionState, DEFAULT_SERVER_URL, MonitorSnapshot, SliceError};

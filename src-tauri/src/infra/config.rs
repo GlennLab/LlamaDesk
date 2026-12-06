@@ -25,6 +25,10 @@ pub const DEFAULT_STORAGE_INTERVAL_MS: u64 = 5000;
 /// Default history retention window, in hours.
 pub const DEFAULT_RETENTION_HOURS: u64 = 24;
 
+/// Default path of the llama.cpp server script, stored with a raw `~` and
+/// expanded against the home directory at use time (D4/R12).
+pub const DEFAULT_SCRIPT_PATH: &str = "~/llama.cpp/run-llama-models.sh";
+
 /// Minimum polling interval for the server slice, in milliseconds.
 pub const MIN_SERVER_INTERVAL_MS: u64 = 250;
 /// Minimum polling interval for the slots slice, in milliseconds.
@@ -83,6 +87,9 @@ pub struct AppConfig {
     pub storage_interval_ms: u64,
     /// History retention window, in hours.
     pub retention_hours: u64,
+    /// Path of the llama.cpp server script, stored raw (may start with `~`)
+    /// and validated/expanded at use time. See [`DEFAULT_SCRIPT_PATH`].
+    pub script_path: String,
 }
 
 impl Default for AppConfig {
@@ -99,6 +106,7 @@ impl Default for AppConfig {
             hardware_interval_ms: DEFAULT_HARDWARE_INTERVAL_MS,
             storage_interval_ms: DEFAULT_STORAGE_INTERVAL_MS,
             retention_hours: DEFAULT_RETENTION_HOURS,
+            script_path: DEFAULT_SCRIPT_PATH.to_string(),
         }
     }
 }
@@ -186,6 +194,9 @@ impl AppConfig {
             validate_server_url(&profile.server_url)?;
         }
 
+        // The server script path must survive tilde/control/absolute checks.
+        validate_script_path(&self.script_path)?;
+
         // Profile names must be unique and non-empty.
         let mut seen_names = HashSet::new();
         for profile in &self.profiles {
@@ -258,6 +269,64 @@ pub fn validate_server_url(url: &str) -> Result<(), MonitorError> {
             "serverUrl scheme must be http or https, got `{other}`"
         ))),
     }
+}
+
+/// Expands and validates a raw `scriptPath` value (S4 exact tilde rule).
+///
+/// Rules, in order:
+/// - non-empty;
+/// - no NUL or other control characters (they could spoof or truncate paths);
+/// - a leading `~` is expanded only when followed by `/` or at end of string;
+///   the `~user` form is rejected;
+/// - the result must be an absolute path after expansion.
+///
+/// Existence is deliberately NOT checked here: [`AppConfig::validate`] runs on
+/// configs that may reference a script not installed yet, and an invalid path
+/// must never brick startup (R3). The `exists` + `is_file` check happens at
+/// every [`crate::infra::process_manager::ProcessManager::start`] instead.
+pub fn expand_script_path(raw: &str) -> Result<std::path::PathBuf, MonitorError> {
+    if raw.is_empty() {
+        return Err(MonitorError::Config(
+            "scriptPath must not be empty".to_string(),
+        ));
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(MonitorError::Config(
+            "scriptPath must not contain control characters".to_string(),
+        ));
+    }
+
+    let home = || -> Result<std::path::PathBuf, MonitorError> {
+        std::env::home_dir().ok_or_else(|| {
+            MonitorError::Config("cannot resolve the home directory".to_string())
+        })
+    };
+
+    let expanded = if raw == "~" {
+        home()?
+    } else if let Some(rest) = raw.strip_prefix("~/") {
+        home()?.join(rest)
+    } else if raw.starts_with('~') {
+        return Err(MonitorError::Config(
+            "scriptPath must not use the ~user form; use an absolute path or ~/...".to_string(),
+        ));
+    } else {
+        std::path::PathBuf::from(raw)
+    };
+
+    if !expanded.is_absolute() {
+        return Err(MonitorError::Config(format!(
+            "scriptPath must be an absolute path (got `{raw}`)"
+        )));
+    }
+    Ok(expanded)
+}
+
+/// Validates that `raw` is a well-formed server script path (see
+/// [`expand_script_path`]). Shared by [`AppConfig::validate`] and the
+/// `update_settings` flow so both enforce exactly the same rule.
+pub fn validate_script_path(raw: &str) -> Result<(), MonitorError> {
+    expand_script_path(raw).map(|_| ())
 }
 
 #[cfg(test)]
@@ -530,5 +599,76 @@ mod tests {
         };
         config.save(&path).expect("save");
         assert_eq!(AppConfig::load(&path), config);
+    }
+
+    #[test]
+    fn old_config_without_script_path_loads_with_default() {
+        let path = temp_path();
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("create dir");
+        std::fs::write(&path, r#"{"serverUrl":"http://example.com:1234"}"#).expect("write");
+
+        let mut config = AppConfig::load(&path);
+        assert_eq!(config.script_path, DEFAULT_SCRIPT_PATH);
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn expand_script_path_expands_leading_tilde() {
+        let home = std::env::home_dir().expect("home dir");
+
+        let expanded = expand_script_path("~/llama.cpp/run.sh").expect("expand");
+        assert_eq!(expanded, home.join("llama.cpp/run.sh"));
+
+        let expanded = expand_script_path("~").expect("expand bare tilde");
+        assert_eq!(expanded, home);
+
+        let expanded = expand_script_path("/opt/llama/run.sh").expect("expand absolute");
+        assert_eq!(expanded, std::path::PathBuf::from("/opt/llama/run.sh"));
+    }
+
+    #[test]
+    fn expand_script_path_rejects_invalid_forms() {
+        // Relative path: not absolute after expansion.
+        assert!(expand_script_path("llama.cpp/run.sh").is_err());
+        assert!(expand_script_path("run.sh").is_err());
+        // Empty.
+        assert!(expand_script_path("").is_err());
+        // ~user form (S4).
+        assert!(expand_script_path("~root/run.sh").is_err());
+        assert!(expand_script_path("~user").is_err());
+        // NUL and control characters.
+        assert!(expand_script_path("/tmp/run\0.sh").is_err());
+        assert!(expand_script_path("/tmp/run\t.sh").is_err());
+        assert!(expand_script_path("/tmp/run\n.sh").is_err());
+        // Tilde not at the start is an ordinary character, but the path must
+        // still be absolute.
+        assert!(expand_script_path("scripts/~/run.sh").is_err());
+    }
+
+    #[test]
+    fn validate_rejects_invalid_script_path() {
+        let mut config = AppConfig {
+            script_path: "relative/run.sh".to_string(),
+            ..AppConfig::default()
+        };
+        assert!(config.validate().is_err());
+
+        let mut config = AppConfig {
+            script_path: "".to_string(),
+            ..AppConfig::default()
+        };
+        assert!(config.validate().is_err());
+
+        let mut config = AppConfig {
+            script_path: "~root/run.sh".to_string(),
+            ..AppConfig::default()
+        };
+        assert!(config.validate().is_err());
+
+        let mut config = AppConfig {
+            script_path: DEFAULT_SCRIPT_PATH.to_string(),
+            ..AppConfig::default()
+        };
+        assert!(config.validate().is_ok());
     }
 }

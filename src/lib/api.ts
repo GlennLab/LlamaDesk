@@ -7,6 +7,8 @@ import type {
   ConnectionTest,
   GpuSample,
   MonitorSnapshot,
+  ServerOutput,
+  ServerProcessStatus,
   ServerSample,
   UpdateResult,
 } from '../types'
@@ -56,6 +58,31 @@ export async function pruneHistory(): Promise<number> {
 /** Updates the llama.cpp server binary and reports old vs new version. */
 export async function updateLlama(): Promise<UpdateResult> {
   return invoke<UpdateResult>('update_llama')
+}
+
+/** Fetches the managed server process status. */
+export async function getServerStatus(): Promise<ServerProcessStatus> {
+  return invoke<ServerProcessStatus>('server_status')
+}
+
+/** Starts the configured server script; resolves once the spawn is issued. */
+export async function startServer(): Promise<void> {
+  await invoke('server_start')
+}
+
+/** Stops the managed server process group; resolves once stopped. */
+export async function stopServer(): Promise<void> {
+  await invoke('server_stop')
+}
+
+/** Restarts the managed server process; resolves once started again. */
+export async function restartServer(): Promise<void> {
+  await invoke('server_restart')
+}
+
+/** Reads the recent managed-server output (oldest-first, ≤500 lines). */
+export async function getServerOutput(): Promise<ServerOutput> {
+  return invoke<ServerOutput>('server_output')
 }
 
 /** Subscribes to the `monitor:snapshot` event; resolves to an unlisten handle. */
