@@ -23,7 +23,7 @@ use crate::ports::storage::HistoryStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -79,7 +79,17 @@ pub fn run() {
             app::commands::server_stop,
             app::commands::server_restart,
             app::commands::server_output,
-        ])
+        ]);
+
+    // Enforce a single running instance: a second launch is handed off to the
+    // running app, which focuses its main window instead of spawning a new
+    // process. The plugin is desktop-only (like the tray), so this is too.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        app::tray::focus_window(app);
+    }));
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }

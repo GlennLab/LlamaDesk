@@ -152,10 +152,24 @@ fn toggle_window(app: &AppHandle) {
     if matches!(window.is_visible(), Ok(true)) {
         let _ = window.hide();
     } else {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        focus_window(app);
     }
+}
+
+/// Unminimizes, shows and focuses the main window.
+///
+/// Shared by the tray toggle (show branch) and the single-instance plugin
+/// callback, so a second app launch re-focuses the existing window through
+/// this one path instead of duplicating the logic. A missing window is
+/// logged and ignored, never panicked on.
+pub fn focus_window(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        log::warn!("tray: window {MAIN_WINDOW} is missing");
+        return;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
 }
 
 /// Pushes `text` to the tray tooltip, title and the disabled status item.
