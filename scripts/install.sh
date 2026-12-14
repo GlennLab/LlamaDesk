@@ -192,6 +192,12 @@ EOF
 BIN_SRC=""
 REPO_ICONS="$ROOT/src-tauri/icons"
 
+# The app resolves update-llama.sh relative to its own prefix, so the payload
+# script must ship with every install. Validate it before any staging happens so
+# a broken checkout fails fast instead of leaving a half-installed app.
+UPDATE_SCRIPT_SRC="$ROOT/scripts/update-llama.sh"
+[ -f "$UPDATE_SCRIPT_SRC" ] || die "missing update script: $UPDATE_SCRIPT_SRC"
+
 case "$PAYLOAD" in
   dpkg)
     log "Installing .deb with dpkg: $DEB"
@@ -232,6 +238,14 @@ if [ "$PAYLOAD" != dpkg ]; then
   run $SUDO install -m 0755 -- "$BIN_SRC" "$REAL_BIN"
   if [ -n "$LAUNCHER" ]; then
     run $SUDO ln -sf -- "$REAL_BIN" "$LAUNCHER"
+  fi
+  # Install the update script beside the app so the dashboard Update button
+  # works from an installed binary: <prefix>/bin/llamadesk and <prefix>/llamadesk
+  # both look in <prefix>/scripts/. `install -d` sets the directory mode
+  # explicitly (mkdir would inherit the umask).
+  if [ -n "$APP_DIR" ]; then
+    run $SUDO install -d -m 0755 -- "$APP_DIR/scripts"
+    run $SUDO install -m 0755 -- "$UPDATE_SCRIPT_SRC" "$APP_DIR/scripts/update-llama.sh"
   fi
 fi
 

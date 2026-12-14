@@ -111,6 +111,12 @@ else
 
   remove_path "$REAL_BIN"
   [ -n "$LAUNCHER" ] && remove_path "$LAUNCHER"
+  # Remove the update script installed beside the binary, then its directory
+  # when it is empty (rmdir never removes anything shared).
+  if [ -n "$APP_DIR" ]; then
+    remove_path "$APP_DIR/scripts/update-llama.sh"
+    run $SUDO rmdir --ignore-fail-on-non-empty -- "$APP_DIR/scripts" 2>/dev/null || true
+  fi
   remove_path "$DESKTOP_FILE"
   remove_autostart_entry
   # Prune the autostart directories if they are now empty; rmdir refuses to

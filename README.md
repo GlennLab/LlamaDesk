@@ -184,6 +184,10 @@ scripts/install.sh --dry-run                         # show what would happen, c
 
 Payload preference: an existing `.deb` (installed with `dpkg -i` for a system install, or extracted and relocated for `--user` and custom prefixes), else the built AppImage, else the plain binary. The installer is idempotent, validates and refreshes the desktop database when `desktop-file-validate` and `update-desktop-database` are present (it says so and skips otherwise), and never deletes your data or restarts a running server.
 
+The dashboard **Update** button runs `scripts/update-llama.sh`. A plain-binary install ships a copy of it: a development checkout uses `<repo>/scripts/update-llama.sh`, a user install uses `~/.local/scripts/update-llama.sh`, and a system or custom-prefix install uses `<prefix>/scripts/update-llama.sh`. At runtime the app resolves the script from this ordered list — beside the executable (`<exe_dir>/scripts`), one level up (`<exe_dir>/../scripts`, which covers `<prefix>/bin/llamadesk`), a development-checkout walk-up of three parents, then the current working directory. Installs made before the script was bundled must re-run `scripts/build.sh` and `scripts/install.sh` to receive it.
+
+Two layouts still cannot resolve the bundled script: a native `.deb` (`dpkg`) install does not ship it, and a Tauri AppImage resolves its executable inside the mount, so it never finds `<prefix>/scripts`. Both are tracked as a follow-up (bundle-resource support). For those cases, and to use any other script, set `LLAMA_UPDATE_SCRIPT` to an absolute path, e.g. `LLAMA_UPDATE_SCRIPT=/absolute/path/to/update-llama.sh`. The override is trusted by design and fails closed — if it is set but missing, the update reports the error instead of silently falling back to another script.
+
 **Tray dependency:** the system tray needs `libayatana-appindicator3`. The installer checks for the WebKitGTK 4.1 / GTK 3 / libsoup 3 / appindicator shared libraries and, if any are missing, warns without failing:
 
 ```bash
@@ -198,7 +202,7 @@ scripts/uninstall.sh --system          # remove a system install
 scripts/uninstall.sh --user --purge    # also delete settings + history
 ```
 
-Uninstall removes exactly what the installer created (binary/launcher, `.desktop`, icon, and the opt-in XDG autostart entry) and refreshes the desktop database. Your settings (`~/.config/com.llamadesk.app/`) and history (`~/.local/share/com.llamadesk.app/`) are kept unless you pass `--purge`. It is safe to run when nothing is installed.
+Uninstall removes exactly what the installer created (binary/launcher, `.desktop`, icon, the installed update script, and the opt-in XDG autostart entry) and refreshes the desktop database. Your settings (`~/.config/com.llamadesk.app/`) and history (`~/.local/share/com.llamadesk.app/`) are kept unless you pass `--purge`. It is safe to run when nothing is installed.
 
 ## Usage
 
